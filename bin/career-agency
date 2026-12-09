@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# career-agency: comando que o Homebrew instala (Mac e Linux).
+#
+#   career-agency              instala a agencia na primeira vez; depois abre o painel
+#   career-agency instalar     roda o instalador de novo (janela no navegador)
+#   career-agency atualizar    baixa a versao nova da agencia e roda o instalador
+#   career-agency abrir        abre o painel
+#   career-agency pasta        mostra onde a agencia esta
+#   career-agency ajuda        mostra esta ajuda
+#
+# Opcoes do instalador (instalar/atualizar): --terminal (sem janela), --sem-ia,
+# --sem-agendar, --simular (so mostra o plano). Com opcao, usa o modo texto.
+#
+# A agencia fica em ~/career_agency (mude com CA_PASTA=/outra/pasta).
+# O repositorio e privado: na primeira vez o comando entra na sua conta do
+# GitHub pelo navegador, e voce precisa ter aceitado o convite do repositorio.
+# Nao rode com sudo.
+
+set -euo pipefail
+
+VERSAO_COMANDO="1.0.0"
+REPO="devaneios-ret-anos/Career-Agency"
+PASTA="${CA_PASTA:-$HOME/career_agency}"
+
+if [ -t 1 ]; then
+    AZUL=$'\033[36m'; VERDE=$'\033[32m'; AMARELO=$'\033[33m'; VERMELHO=$'\033[31m'; FIM=$'\033[0m'
+else
+    AZUL=""; VERDE=""; AMARELO=""; VERMELHO=""; FIM=""
+fi
+passo() { echo; echo "${AZUL}==> $1${FIM}"; }
+ok() { echo "    ${VERDE}$1${FIM}"; }
+nota() { echo "    ${AMARELO}$1${FIM}"; }
+erro() { echo; echo "${VERMELHO}ERRO: $1${FIM}" >&2; exit 1; }
+tem() { command -v "$1" >/dev/null 2>&1; }
+ajuda() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
+
+case "$(uname -s)" in
+    Darwin) VERSAO=versao-macos ;;
+    Linux) VERSAO=versao-linux ;;
+    *) erro "Sistema nao reconhecido ($(uname -s)). No Windows use o Instalar-Career-Agency.bat." ;;
+esac
+
+ACAO="${1:-}"
+[ $# -eq 0 ] || shift
+case "$ACAO" in
+    -h|--help|ajuda|help) ajuda; exit 0 ;;
+    -v|--version|versao) echo "career-agency $VERSAO_COMANDO"; exit 0 ;;
+    pasta) echo "$PASTA"; exit 0 ;;
+    "") if [ -d "$PASTA/.git" ] && [ -x "$PASTA/$VERSAO/.venv/bin/python" ]; then ACAO=abrir; else ACAO=instalar; fi ;;
+    instalar|atualizar|abrir) ;;
+    *) echo "Comando desconhecido: $ACAO"; echo; ajuda; exit 1 ;;
+esac
+
+[ "$(id -u)" -ne 0 ] || erro "Nao rode com sudo nem como root. Rode como o seu usuario normal."
+
+if [ "$ACAO" = "abrir" ]; then
+    [ -x "$PASTA/$VERSAO/scripts/abrir-painel.sh" ] || [ -f "$PASTA/$VERSAO/scripts/abrir-painel.sh" ] \
+        || erro "A agencia ainda nao esta instalada. Rode: career-agency instalar"
+    cd "$PASTA/$VERSAO"
+    exec bash scripts/abrir-painel.sh
+fi
+
+echo
+echo "${AZUL}  Career Agency ($(uname -s))${FIM}"
+echo "  A agencia vai ficar em: $PASTA"
+
+baixar() {
+    # CA_ORIGEM: so para testes (um clone local no lugar do GitHub).
+    if [ -n "${CA_ORIGEM:-}" ]; then
+        git clone --quiet "$CA_ORIGEM" "$PASTA"
+        return
+    fi
+    tem gh || erro "Falta o GitHub CLI (gh). Rode: brew install gh"
+    passo "Sua conta do GitHub"
+    if gh auth status >/dev/null 2>&1; then
+        ok "Ja entrou"
+    else
+        nota "Vai aparecer um codigo de 8 letras: copie, aperte Enter, o navegador abre; cole o codigo e clique em Authorize."
+        gh auth login --hostname github.com --git-protocol https --web
+    fi
+    gh auth setup-git >/dev/null 2>&1 || true
+    passo "Baixando a agencia do GitHub"
+    gh repo clone "$REPO" "$PASTA" || erro "Nao consegui baixar. Confira a internet e se voce aceitou o convite do repositorio no GitHub."
+}
+
+if [ -d "$PASTA/.git" ]; then
+    if [ "$ACAO" = "atualizar" ]; then
+        passo "Atualizando a agencia"
+        if [ -z "${CA_ORIGEM:-}" ] && tem gh; then gh auth setup-git >/dev/null 2>&1 || true; fi
+        git -C "$PASTA" pull --ff-only || nota "Nao consegui atualizar (talvez voce tenha mudado arquivos). Sigo com a versao que esta ai."
+    fi
+else
+    [ ! -e "$PASTA" ] || erro "Ja existe $PASTA, mas nao veio do GitHub. Renomeie ou apague essa pasta e rode de novo."
+    baixar
+    ok "Agencia baixada"
+fi
+
+[ -f "$PASTA/$VERSAO/scripts/instalar-com-janela.sh" ] || erro "Nao achei o instalador em $PASTA/$VERSAO."
+
+passo "Instalando tudo o que a agencia precisa"
+cd "$PASTA/$VERSAO"
+exec bash scripts/instalar-com-janela.sh "$@"
