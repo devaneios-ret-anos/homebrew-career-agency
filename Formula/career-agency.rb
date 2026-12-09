@@ -2,7 +2,7 @@ class CareerAgency < Formula
   desc "Instala e abre a Career Agency (agencia de recolocacao com IA local)"
   homepage "https://github.com/devaneios-ret-anos/homebrew-career-agency"
   url "https://github.com/devaneios-ret-anos/homebrew-career-agency/archive/refs/tags/v1.0.0.tar.gz"
-  sha256 "SHA256_DA_VERSAO"
+  sha256 "5ad495519383e9dfd7ff986f23814d60dbebf544a8b4aec0d7b53274492d2f06"
 
   depends_on "gh"
   depends_on "git"
